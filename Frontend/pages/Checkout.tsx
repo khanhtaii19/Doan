@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { CreditCard, Truck, User, MapPin, Phone, ChevronLeft, ShieldCheck, ShoppingBag, Mail, Smartphone, Building2, Home, Plus, Minus, Trash2, AlertCircle, Loader2 } from 'lucide-react';
+import { CreditCard, Truck, User, MapPin, Phone, ChevronLeft, ShieldCheck, ShoppingBag, Mail, Smartphone, Building2, Home, Plus, Minus, Trash2, AlertCircle, Loader2, Tag, X } from 'lucide-react';
 import { CartItem, User as UserType } from '../types';
+import { api } from '../services';
+import { useToast } from '../components/Toast';
 
 interface CheckoutProps {
   items: CartItem[];
@@ -8,7 +10,7 @@ interface CheckoutProps {
   onBack: () => void;
   onUpdateQuantity: (cartItemKey: string, delta: number) => void;
   onRemoveItem: (cartItemKey: string) => void;
-  onComplete: (customerInfo: any, paymentMethod: any) => void;
+  onComplete: (customerInfo: any, paymentMethod: any, couponCode?: string) => void;
 }
 
 // ─── Types cho API provinces ─────────────────────────────────────────────────
@@ -21,6 +23,7 @@ const API = 'https://provinces.open-api.vn/api/v1';
 const Checkout: React.FC<CheckoutProps> = ({
   items, user, onBack, onUpdateQuantity, onRemoveItem, onComplete
 }) => {
+  const toast = useToast();
   const [formData, setFormData] = useState({
     name:          user?.name  || '',
     phone:         '',
@@ -41,6 +44,15 @@ const Checkout: React.FC<CheckoutProps> = ({
   const [loadingProvinces, setLoadingProvinces] = useState(false);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [loadingWards,     setLoadingWards]     = useState(false);
+
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountPercent: number;
+    discountAmount: number;
+  } | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState('');
 
   // ─── Load tỉnh/thành khi mount ─────────────────────────────────────────────
   useEffect(() => {
@@ -99,19 +111,47 @@ const Checkout: React.FC<CheckoutProps> = ({
     (sum, item) => sum + item.unitPrice * item.quantity, 0
   );
   const shipping = items.length > 0 ? 30000 : 0;
-  const total    = subtotal + shipping;
+  const discountAmount = appliedCoupon
+    ? Math.round(subtotal * (appliedCoupon.discountPercent / 100))
+    : 0;
+  const total = Math.max(0, subtotal + shipping - discountAmount);
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setCouponError('Vui lòng nhập mã giảm giá.');
+      return;
+    }
+    try {
+      setCouponLoading(true);
+      setCouponError('');
+      const result = await api.validateCoupon(code, subtotal);
+      setAppliedCoupon(result);
+    } catch (err: any) {
+      setAppliedCoupon(null);
+      setCouponError(err?.message || 'Mã giảm giá không hợp lệ.');
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponError('');
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (items.length === 0) { alert('Giỏ hàng đang trống.'); return; }
+    if (items.length === 0) { toast.warning('Giỏ hàng đang trống.'); return; }
     if (!formData.name || !formData.phone || !formData.email) {
-      alert('Vui lòng điền đầy đủ họ tên, số điện thoại và email.'); return;
+      toast.warning('Vui lòng điền đầy đủ họ tên, số điện thoại và email.'); return;
     }
     if (!formData.province || !formData.district || !formData.ward) {
-      alert('Vui lòng chọn đầy đủ Tỉnh / Quận / Phường.'); return;
+      toast.warning('Vui lòng chọn đầy đủ Tỉnh / Quận / Phường.'); return;
     }
     if (!formData.addressDetail) {
-      alert('Vui lòng nhập số nhà, tên đường.'); return;
+      toast.warning('Vui lòng nhập số nhà, tên đường.'); return;
     }
     onComplete(
       {
@@ -123,7 +163,8 @@ const Checkout: React.FC<CheckoutProps> = ({
         ward:          formData.ward,
         addressDetail: formData.addressDetail,
       },
-      formData.paymentMethod
+      formData.paymentMethod,
+      appliedCoupon?.code
     );
   };
 
@@ -359,6 +400,48 @@ const Checkout: React.FC<CheckoutProps> = ({
                   </div>
                 ))}
               </div>
+              <div className="pt-6 border-t border-slate-800 mb-6">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                  <Tag size={12} className="text-[#ff5c62]" /> Mã giảm giá
+                </label>
+                {appliedCoupon ? (
+                  <div className="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-4 py-3 text-sm">
+                    <div>
+                      <span className="font-black text-emerald-400">{appliedCoupon.code}</span>
+                      <span className="text-slate-300 ml-2">(-{appliedCoupon.discountPercent}%)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="text-slate-400 hover:text-white transition-colors"
+                      title="Gỡ mã"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={e => setCouponInput(e.target.value)}
+                      placeholder="Nhập mã (VD: WELCOME10)"
+                      className="flex-grow bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-medium text-white placeholder-slate-500 focus:border-[#ff5c62] outline-none uppercase"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyCoupon}
+                      disabled={couponLoading || items.length === 0}
+                      className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-[#ff5c62] text-white text-xs font-black uppercase tracking-wider transition-all disabled:opacity-50"
+                    >
+                      {couponLoading ? '...' : 'Áp dụng'}
+                    </button>
+                  </div>
+                )}
+                {couponError && (
+                  <p className="text-xs text-red-400 mt-2 font-medium">{couponError}</p>
+                )}
+              </div>
               <div className="space-y-4 pt-6 border-t border-slate-800 mb-8">
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-400">Tạm tính</span>
@@ -368,6 +451,12 @@ const Checkout: React.FC<CheckoutProps> = ({
                   <span className="text-slate-400">Phí vận chuyển</span>
                   <span className="font-bold">{shipping.toLocaleString()}đ</span>
                 </div>
+                {discountAmount > 0 && (
+                  <div className="flex justify-between text-sm text-emerald-400">
+                    <span>Giảm giá ({appliedCoupon?.code})</span>
+                    <span className="font-bold">-{discountAmount.toLocaleString()}đ</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-xl font-black pt-4 text-[#ff5c62]">
                   <span>Tổng cộng</span>
                   <span>{total.toLocaleString()}đ</span>

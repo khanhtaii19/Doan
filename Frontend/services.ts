@@ -119,6 +119,130 @@ export const api = {
     }));
   },
 
+  getAllCouponsAdmin: async () => {
+    const res = await fetch(`${API_BASE}/coupons/all`, { headers: authHeaders() });
+    const data = await handleResponse(res);
+    return data.data.map((c: any) => ({
+      ...c,
+      id: c._id || c.id,
+      expiryDate: c.expiryDate?.split('T')[0] ?? c.expiryDate
+    }));
+  },
+
+  createCoupon: async (payload: any) => {
+    const res = await fetch(`${API_BASE}/coupons`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await handleResponse(res);
+    return {
+      ...data.data,
+      id: data.data._id || data.data.id,
+      expiryDate: data.data.expiryDate?.split('T')[0] ?? data.data.expiryDate
+    };
+  },
+
+  updateCoupon: async (id: string, payload: any) => {
+    const res = await fetch(`${API_BASE}/coupons/${id}`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await handleResponse(res);
+    return {
+      ...data.data,
+      id: data.data._id || data.data.id,
+      expiryDate: data.data.expiryDate?.split('T')[0] ?? data.data.expiryDate
+    };
+  },
+
+  deleteCoupon: async (id: string) => {
+    const res = await fetch(`${API_BASE}/coupons/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  createCategory: async (payload: any) => {
+    const res = await fetch(`${API_BASE}/categories`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await handleResponse(res);
+    return { ...data.data, id: data.data._id || data.data.id };
+  },
+
+  updateCategory: async (id: string, payload: any) => {
+    const res = await fetch(`${API_BASE}/categories/${id}`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await handleResponse(res);
+    return { ...data.data, id: data.data._id || data.data.id };
+  },
+
+  deleteCategory: async (id: string) => {
+    const res = await fetch(`${API_BASE}/categories/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  createBlogPost: async (payload: any) => {
+    const res = await fetch(`${API_BASE}/blog`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await handleResponse(res);
+    return {
+      ...data.data,
+      id: data.data._id || data.data.id,
+      date: data.data.date?.split('T')[0] ?? data.data.date
+    };
+  },
+
+  updateBlogPost: async (id: string, payload: any) => {
+    const res = await fetch(`${API_BASE}/blog/${id}`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await handleResponse(res);
+    return {
+      ...data.data,
+      id: data.data._id || data.data.id,
+      date: data.data.date?.split('T')[0] ?? data.data.date
+    };
+  },
+
+  deleteBlogPost: async (id: string) => {
+    const res = await fetch(`${API_BASE}/blog/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  validateCoupon: async (code: string, subtotal: number) => {
+    const res = await fetch(`${API_BASE}/coupons/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, subtotal })
+    });
+    const data = await handleResponse(res);
+    return data.data as {
+      code: string;
+      discountPercent: number;
+      discountAmount: number;
+    };
+  },
+
   getOrders: async (userId?: string) => {
     const url = userId
       ? `${API_BASE}/orders?userId=${userId}`

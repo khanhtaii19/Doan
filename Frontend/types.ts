@@ -59,6 +59,9 @@ export interface Order {
   userId: string;
   items: CartItem[];
   totalAmount: number;
+  discountAmount?: number;
+  finalAmount?: number;
+  couponCode?: string;
   customerInfo: {
     name: string;
     phone: string;
@@ -90,11 +93,13 @@ export interface AppSettings {
 }
 
 export interface Coupon {
+  id?: string;
   code: string;
   discountPercent: number;
   limit: number;
   usedCount: number;
   expiryDate: string;
+  isActive?: boolean;
 }
 
 export interface FoodItem {

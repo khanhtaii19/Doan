@@ -1,4 +1,4 @@
-import express, { Request, Response } from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import connectDB from './config/database';
@@ -48,25 +48,26 @@ app.use('/api/coupons', couponRoutes);
 app.use('/api/chat', chatRoutes);
 
 // Health check
-app.get('/health', (req: Request, res: Response) => {
+app.get('/health', (_req: Request, res: Response) => {
   res.json({ status: 'OK', message: 'Server is running' });
 });
 
 // 404 handler
-app.use((req: Request, res: Response) => {
+app.use((_req: Request, res: Response) => {
   res.status(404).json({
     success: false,
     message: 'Route not found'
   });
 });
 
-// Error handler
-app.use((err: any, req: Request, res: Response) => {
+// Error handler (4 parameters required by Express)
+app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   console.error(err);
-  res.status(500).json({
+  const status = err.status || (err.message?.startsWith('CORS blocked') ? 403 : 500);
+  res.status(status).json({
     success: false,
-    message: 'Internal server error',
-    error: err.message
+    message: status === 403 ? 'CORS policy violation' : 'Internal server error',
+    ...(process.env.NODE_ENV !== 'production' ? { error: err.message } : {})
   });
 });
 

@@ -16,13 +16,88 @@ interface AdminProps {
   onDeleteProduct: (id: string) => void | Promise<void>;
   onUpdateSettings: (newSettings: AppSettings) => void;
   onNavigateCRM: () => void;
+  onAddCoupon?: (payload: Omit<Coupon, 'id' | 'usedCount'>) => Promise<void>;
+  onUpdateCoupon?: (id: string, payload: Partial<Coupon>) => Promise<void>;
+  onDeleteCoupon?: (id: string) => Promise<void>;
 }
 
-const Admin: React.FC<AdminProps> = ({ products, categories, coupons, settings, orders, onAddProduct, onUpdateProduct, onDeleteProduct, onUpdateSettings, onNavigateCRM }) => {
+const Admin: React.FC<AdminProps> = ({
+  products,
+  categories,
+  coupons,
+  settings,
+  orders,
+  onAddProduct,
+  onUpdateProduct,
+  onDeleteProduct,
+  onUpdateSettings,
+  onNavigateCRM,
+  onAddCoupon,
+  onUpdateCoupon,
+  onDeleteCoupon
+}) => {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'inventory' | 'coupons' | 'settings'>('dashboard');
   const [isEditing, setIsEditing] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Coupon form state
+  const [showCouponForm, setShowCouponForm] = useState(false);
+  const [editingCouponId, setEditingCouponId] = useState<string | null>(null);
+  const [couponForm, setCouponForm] = useState({
+    code: '',
+    discountPercent: 10,
+    limit: 100,
+    expiryDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+    isActive: true
+  });
+  const [couponSaving, setCouponSaving] = useState(false);
+
+  const handleResetCouponForm = () => {
+    setCouponForm({
+      code: '',
+      discountPercent: 10,
+      limit: 100,
+      expiryDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+      isActive: true
+    });
+    setEditingCouponId(null);
+    setShowCouponForm(false);
+  };
+
+  const handleEditCoupon = (c: Coupon) => {
+    setCouponForm({
+      code: c.code,
+      discountPercent: c.discountPercent,
+      limit: c.limit,
+      expiryDate: c.expiryDate,
+      isActive: c.isActive ?? true
+    });
+    setEditingCouponId(c.id || null);
+    setShowCouponForm(true);
+  };
+
+  const handleSubmitCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = couponForm.code.trim().toUpperCase();
+    if (!code || couponForm.discountPercent < 1 || couponForm.discountPercent > 100 || couponForm.limit < 1) {
+      alert('Vui lòng nhập đầy đủ thông tin mã giảm giá hợp lệ.');
+      return;
+    }
+    try {
+      setCouponSaving(true);
+      if (editingCouponId && onUpdateCoupon) {
+        await onUpdateCoupon(editingCouponId, { ...couponForm, code });
+      } else if (onAddCoupon) {
+        await onAddCoupon({ ...couponForm, code });
+      }
+      handleResetCouponForm();
+    } catch (err: any) {
+      alert(err?.message || 'Không thể lưu mã giảm giá.');
+    } finally {
+      setCouponSaving(false);
+    }
+  };
 
   const [formData, setFormData] = useState<Partial<Product>>({
     name: '',
@@ -686,34 +761,191 @@ const Admin: React.FC<AdminProps> = ({ products, categories, coupons, settings, 
         )}
 
         {activeTab === 'coupons' && (
-           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {coupons.map(c => (
-                <div key={c.code} className="bg-white rounded-[2.5rem] p-10 border-2 border-dashed border-slate-200 shadow-sm relative group hover:border-[#ff5c62] transition-all">
+          <div className="space-y-8">
+            {showCouponForm && (
+              <form
+                onSubmit={handleSubmitCoupon}
+                className="bg-white rounded-[2.5rem] p-8 border border-slate-200 shadow-sm space-y-6"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xl font-black text-slate-900">
+                    {editingCouponId ? 'Chỉnh sửa mã giảm giá' : 'Tạo mã giảm giá mới'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handleResetCouponForm}
+                    className="text-xs font-bold text-slate-400 hover:text-slate-700 uppercase tracking-widest"
+                  >
+                    Đóng
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Mã code</label>
+                    <input
+                      type="text"
+                      value={couponForm.code}
+                      onChange={e => setCouponForm(f => ({ ...f, code: e.target.value.toUpperCase() }))}
+                      placeholder="WELCOME10"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold uppercase outline-none focus:border-[#ff5c62]"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Giảm (%)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={couponForm.discountPercent}
+                      onChange={e => setCouponForm(f => ({ ...f, discountPercent: Number(e.target.value) }))}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold outline-none focus:border-[#ff5c62]"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Giới hạn lượt</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={couponForm.limit}
+                      onChange={e => setCouponForm(f => ({ ...f, limit: Number(e.target.value) }))}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold outline-none focus:border-[#ff5c62]"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Hạn sử dụng</label>
+                    <input
+                      type="date"
+                      value={couponForm.expiryDate}
+                      onChange={e => setCouponForm(f => ({ ...f, expiryDate: e.target.value }))}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold outline-none focus:border-[#ff5c62]"
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+                  <label className="flex items-center gap-3 text-sm font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={couponForm.isActive}
+                      onChange={e => setCouponForm(f => ({ ...f, isActive: e.target.checked }))}
+                      className="w-4 h-4 accent-[#ff5c62]"
+                    />
+                    Kích hoạt mã giảm giá
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={couponSaving}
+                    className="px-6 py-3 rounded-xl bg-[#ff5c62] text-white font-black uppercase tracking-widest text-xs hover:bg-[#ee4b51] transition-all disabled:opacity-50"
+                  >
+                    {couponSaving ? 'Đang lưu...' : editingCouponId ? 'Cập nhật mã' : 'Tạo mã ngay'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {coupons.map(c => {
+                const isActive = c.isActive ?? true;
+                return (
+                  <div
+                    key={c.id || c.code}
+                    className={`bg-white rounded-[2.5rem] p-10 border-2 border-dashed shadow-sm relative group transition-all ${
+                      isActive ? 'border-slate-200 hover:border-[#ff5c62]' : 'border-slate-200 opacity-60'
+                    }`}
+                  >
                     <div className="absolute -right-6 -top-6 w-24 h-24 bg-red-50/50 rounded-full group-hover:scale-125 transition-transform"></div>
                     <div className="relative z-10">
-                      <div className="text-4xl font-black text-[#ff5c62] mb-3">{c.discountPercent}% <span className="text-lg uppercase">Giảm</span></div>
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="text-4xl font-black text-[#ff5c62]">
+                          {c.discountPercent}% <span className="text-lg uppercase">Giảm</span>
+                        </div>
+                        <span
+                          className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
+                            isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {isActive ? 'Đang bật' : 'Đã tắt'}
+                        </span>
+                      </div>
                       <div className="text-xl font-bold text-slate-900 mb-6 flex items-center gap-2">
                         <Tag className="text-slate-300" size={18} />
                         <span className="tracking-widest uppercase">{c.code}</span>
                       </div>
                       <div className="flex flex-col gap-2 pt-6 border-t border-slate-50">
                         <div className="flex justify-between text-[10px] font-black text-slate-400 uppercase tracking-[0.1em]">
-                            <span>Lượt sử dụng</span>
-                            <span className="text-slate-900">{c.usedCount}/{c.limit}</span>
+                          <span>Lượt sử dụng</span>
+                          <span className="text-slate-900">{c.usedCount}/{c.limit}</span>
                         </div>
                         <div className="flex justify-between text-[10px] font-black text-slate-400 uppercase tracking-[0.1em]">
-                            <span>Ngày hết hạn</span>
-                            <span className="text-slate-900">{c.expiryDate}</span>
+                          <span>Ngày hết hạn</span>
+                          <span className="text-slate-900">{c.expiryDate}</span>
                         </div>
                       </div>
+                      {c.id && (onUpdateCoupon || onDeleteCoupon) && (
+                        <div className="flex items-center gap-2 mt-6 pt-4 border-t border-slate-50">
+                          {onUpdateCoupon && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleEditCoupon(c)}
+                                className="flex-1 py-2 rounded-xl bg-blue-50 text-blue-600 text-xs font-black uppercase hover:bg-blue-600 hover:text-white transition-all"
+                              >
+                                Sửa
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await onUpdateCoupon(c.id!, { isActive: !isActive });
+                                  } catch (err: any) {
+                                    alert(err?.message || 'Không thể cập nhật trạng thái.');
+                                  }
+                                }}
+                                className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-black uppercase hover:bg-slate-800 hover:text-white transition-all"
+                              >
+                                {isActive ? 'Tắt' : 'Bật'}
+                              </button>
+                            </>
+                          )}
+                          {onDeleteCoupon && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm(`Xóa mã giảm giá ${c.code}?`)) return;
+                                try {
+                                  await onDeleteCoupon(c.id!);
+                                } catch (err: any) {
+                                  alert(err?.message || 'Không thể xóa mã giảm giá.');
+                                }
+                              }}
+                              className="p-2 rounded-xl bg-red-50 text-[#ff5c62] hover:bg-[#ff5c62] hover:text-white transition-all"
+                              title="Xóa mã"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                </div>
-              ))}
-              <button className="bg-slate-100 rounded-[2.5rem] p-10 border-2 border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 hover:border-[#ff5c62] hover:text-[#ff5c62] hover:bg-white transition-all group">
-                  <Plus className="mb-3 group-hover:scale-125 transition-transform" size={32} />
-                  <span className="font-black uppercase tracking-widest text-sm">Tạo chiến dịch mới</span>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  handleResetCouponForm();
+                  setShowCouponForm(true);
+                }}
+                className="bg-slate-100 rounded-[2.5rem] p-10 border-2 border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 hover:border-[#ff5c62] hover:text-[#ff5c62] hover:bg-white transition-all group"
+              >
+                <Plus className="mb-3 group-hover:scale-125 transition-transform" size={32} />
+                <span className="font-black uppercase tracking-widest text-sm">Tạo chiến dịch mới</span>
               </button>
-           </div>
+            </div>
+          </div>
         )}
       </div>
     </div>
